@@ -2,9 +2,7 @@ import { useState, useRef, useEffect } from 'react';
 import { toast } from 'sonner';
 import Icon from './Icon';
 import { useLanguage } from '../i18n/LanguageContext';
-import { transcribeAudio, isDemoMode } from '../services/api';
-
-const LOCALE = { en: 'en-IN', pa: 'pa-IN' };
+import { transcribeAudio } from '../services/api';
 
 export default function InputDock({
   onSendMessage,
@@ -28,7 +26,6 @@ export default function InputDock({
   const textareaRef = inputRef || localTextareaRef;
   const fileInputRef = useRef(null);
   const mediaRecorderRef = useRef(null);
-  const recognitionRef = useRef(null);
   const chunksRef = useRef([]);
   const timerRef = useRef(null);
 
@@ -44,7 +41,6 @@ export default function InputDock({
   useEffect(() => {
     return () => {
       if (timerRef.current) clearInterval(timerRef.current);
-      recognitionRef.current?.stop();
     };
   }, []);
 
@@ -65,8 +61,8 @@ export default function InputDock({
         toast.success(t.input.transcribedToast);
         textareaRef.current?.focus();
       }
-    } catch {
-      toast.error(t.input.transcribeError);
+    } catch (error) {
+      toast.error(error.message || t.input.transcribeError);
     } finally {
       setIsTranscribing(false);
       onTranscribingChange?.(false);
@@ -74,57 +70,7 @@ export default function InputDock({
   };
 
   const startRecording = async () => {
-    // In Demo Mode, prefer live Web Speech API (just like Figma) so real spoken words transcribe into the box
-    const Speech =
-      typeof window !== 'undefined'
-        ? window.SpeechRecognition || window.webkitSpeechRecognition
-        : null;
-
-    if (isDemoMode() && Speech) {
-      try {
-        const session = new Speech();
-        session.lang = LOCALE[language] || 'en-IN';
-        session.interimResults = true;
-        session.continuous = false;
-
-        let finalTranscript = '';
-        session.onresult = (event) => {
-          let combined = '';
-          for (let i = 0; i < event.results.length; i++) {
-            combined += event.results[i][0]?.transcript || '';
-          }
-          if (combined.trim()) {
-            finalTranscript = combined.trim();
-            setText(finalTranscript);
-            setWasVoiceInput(true);
-          }
-        };
-
-        session.onend = () => {
-          recognitionRef.current = null;
-          setIsRecording(false);
-          if (finalTranscript) {
-            toast.success(t.input.transcribedToast);
-            textareaRef.current?.focus();
-          }
-        };
-
-        session.onerror = () => {
-          recognitionRef.current = null;
-          setIsRecording(false);
-          toast.error(t.input.micError);
-        };
-
-        recognitionRef.current = session;
-        session.start();
-        setIsRecording(true);
-        return;
-      } catch {
-        // Fall through to MediaRecorder
-      }
-    }
-
-    // Backend API or fallback: MediaRecorder -> POST /api/transcribe
+    // MediaRecorder -> POST /api/transcribe
     if (!navigator.mediaDevices?.getUserMedia) {
       toast.error(t.input.micError);
       return;
@@ -158,12 +104,6 @@ export default function InputDock({
   };
 
   const stopRecording = () => {
-    if (recognitionRef.current) {
-      recognitionRef.current.stop();
-      recognitionRef.current = null;
-      setIsRecording(false);
-      return;
-    }
     if (timerRef.current) {
       clearInterval(timerRef.current);
       timerRef.current = null;

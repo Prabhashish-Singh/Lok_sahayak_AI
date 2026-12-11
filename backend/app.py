@@ -4,20 +4,22 @@ import csv
 import os
 import tempfile
 from pathlib import Path
-from typing import Any, Dict, List, Literal, Optional
+from typing import Any, Dict, List, Literal, Optional, Tuple
 
-from dotenv import load_dotenv
 from fastapi import FastAPI, File, Form, HTTPException, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
+try:
+    from backend.ai_client import AIClientRuntime
+    from backend.model_config import BASE_DIR, load_model_config
+except ImportError:
+    from ai_client import AIClientRuntime
+    from model_config import BASE_DIR, load_model_config
 
-BASE_DIR = Path(__file__).resolve().parent
-load_dotenv(BASE_DIR / ".env")
 
-MODEL_MODE = os.getenv("MODEL_MODE", "mock").strip().lower()
-if MODEL_MODE not in {"mock", "local_peft", "adaption_api"}:
-    MODEL_MODE = "mock"
+MODEL_CONFIG = load_model_config()
+MODEL_MODE = MODEL_CONFIG.mode
 
 
 class CitizenProfile(BaseModel):
@@ -176,63 +178,22 @@ def load_csv_schemes() -> List[Dict[str, Any]]:
 SCHEMES = load_csv_schemes()
 
 
-class ModelRuntime:
-    def __init__(self) -> None:
-        self.mode = MODEL_MODE
-        self.local_model: Any = None
-        self.local_tokenizer: Any = None
-        self.base_model: Any = None
-        self.base_tokenizer: Any = None
-        self.whisper_model: Any = None
-
-    def checkpoint_ready(self) -> bool:
-        checkpoint = BASE_DIR / "best-checkpoint"
-        adapter_config = checkpoint / "adapter_config.json"
-        adapter_weights = checkpoint / "adapter_model.safetensors"
-        adapter_weights_legacy = checkpoint / "adapter_model.bin"
-        return adapter_config.is_file() and (
-            adapter_weights.is_file() or adapter_weights_legacy.is_file()
-        )
-
-    def load_local_peft(self) -> None:
-        if self.local_model is not None:
-            return
-        if not self.checkpoint_ready():
-            raise RuntimeError(
-                "LoRA checkpoint is missing adapter_config.json or adapter_model.safetensors"
-            )
-
-        from peft import PeftModel
-        from transformers import AutoModelForCausalLM, AutoTokenizer
-
-        base_name = os.getenv("BASE_MODEL_NAME", "ai4bharat/IndicBART")
-        checkpoint = os.getenv("CHECKPOINT_DIR", str(BASE_DIR / "best-checkpoint"))
-        if not os.path.isabs(checkpoint):
-            checkpoint = str(BASE_DIR / checkpoint)
-
-        self.base_tokenizer = AutoTokenizer.from_pretrained(base_name)
-        self.base_model = AutoModelForCausalLM.from_pretrained(base_name)
-        self.local_model = PeftModel.from_pretrained(self.base_model, checkpoint)
-        self.local_tokenizer = self.base_tokenizer
-
-    def get_adaption_client(self) -> Any:
-        try:
-            from adaption import Adaption
-        except ImportError as exc:
-            raise RuntimeError("The 'adaption' Python SDK is not installed") from exc
-
-        api_key = os.getenv("ADAPTION_API_KEY") or os.getenv("ADAPTATION_API_KEY")
-        if not api_key:
-            raise RuntimeError("ADAPTION_API_KEY is not configured")
-        return Adaption(api_key=api_key)
-
-
-RUNTIME = ModelRuntime()
+RUNTIME = AIClientRuntime(MODEL_CONFIG)
 
 app = FastAPI(title="Lok Sahayak AI API", version="1.0.0")
+cors_origins = [
+    origin.strip()
+    for origin in os.getenv(
+        "CORS_ORIGINS",
+        "http://localhost:5173,http://127.0.0.1:5173,"
+        "http://localhost:3000,http://127.0.0.1:3000",
+    ).split(",")
+    if origin.strip()
+]
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["http://localhost:5173", "http://localhost:3000"],
+    allow_origins=cors_origins,
+    allow_origin_regex=r"https?://(localhost|127\.0\.0\.1)(:\d+)?",
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
@@ -242,7 +203,10 @@ app.add_middleware(
 @app.get("/api/health")
 def health() -> Dict[str, Any]:
     return {
-        "model_mode": RUNTIME.mode,
+        "status": "ok",
+        "model_mode": MODEL_CONFIG.mode,
+        "model_id": MODEL_CONFIG.active_model_id,
+        "endpoint": MODEL_CONFIG.active_endpoint,
         "loaded_scheme_count": len(SCHEMES),
         "checkpoint_ready": RUNTIME.checkpoint_ready(),
     }
@@ -400,7 +364,7 @@ def markdown_action_card(request: ChatRequest, schemes: List[Dict[str, Any]]) ->
     )
 
 
-def adjust_mock_schemes(request: ChatRequest, schemes: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
+def select_schemes(request: ChatRequest, schemes: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
     domain = normalize_domain(request.domain, request.message)
     selected = [dict(scheme) for scheme in schemes if scheme["domain"] == domain]
     if not selected:
@@ -427,29 +391,7 @@ def adjust_mock_schemes(request: ChatRequest, schemes: List[Dict[str, Any]]) -> 
     return selected
 
 
-def generic_base_reply(request: ChatRequest) -> str:
-    if request.language == "pa":
-        return (
-            "ਤੁਸੀਂ ਪੰਜਾਬ ਸਰਕਾਰ ਦੀ ਸਬੰਧਤ ਸਕੀਮ ਲਈ ਅਧਿਕਾਰਤ ਪੋਰਟਲ ਜਾਂ ਜ਼ਿਲ੍ਹਾ ਦਫ਼ਤਰ ਨਾਲ ਸੰਪਰਕ ਕਰ ਸਕਦੇ ਹੋ। "
-            "ਆਮਦਨ, ਉਮਰ ਅਤੇ ਦਸਤਾਵੇਜ਼ਾਂ ਦੀ ਪੁਸ਼ਟੀ ਕਰਕੇ ਅਰਜ਼ੀ ਕਰੋ।"
-            + (
-                " ਧੋਖਾਧੜੀ ਲਈ OTP ਨਾ ਦਿਓ ਅਤੇ 1930 'ਤੇ ਰਿਪੋਰਟ ਕਰੋ।"
-                if is_scam_query(request.message)
-                else ""
-            )
-        )
-    return (
-        "You may qualify for an applicable Punjab government scheme. Check the official portal or local "
-        "district office for current eligibility, income limits, and required documents."
-        + (
-            " Never share OTP/PIN or send money for WhatsApp offers; report cyber fraud to 1930."
-            if is_scam_query(request.message)
-            else ""
-        )
-    )
-
-
-def format_model_prompt(request: ChatRequest) -> str:
+def build_prompt_parts(request: ChatRequest) -> Tuple[str, str]:
     domain = normalize_domain(request.domain, request.message)
     domain_names = {
         "education": "Punjab Education & Scholarships",
@@ -459,78 +401,75 @@ def format_model_prompt(request: ChatRequest) -> str:
     history_text = "\n".join(
         f"{item.role}: {item.content}" for item in request.history[-6:]
     )
-    return (
+    lang_instruction = (
+        "Reply in natural Punjabi (Gurmukhi script) using exactly these five Markdown headings: "
+        "### ਸਿੱਧਾ ਜਵਾਬ, ### ਤੁਹਾਨੂੰ ਕੀ ਮਿਲੇਗਾ, ### ਜ਼ਰੂਰੀ ਕਾਗਜ਼ਾਤ, ### ਅਰਜ਼ੀ ਕਿੱਥੇ ਦੇਣੀ ਹੈ, ### ਸਾਵਧਾਨੀ."
+        if request.language == "pa"
+        else "Reply in clear English using exactly these five Markdown headings: "
+        "### Direct Answer, ### What You May Receive, ### Required Documents, ### Where to Apply, ### Caution."
+    )
+    system_prompt = (
         "You are Lok Sahayak, a verified Punjab citizen-scheme assistant.\n"
         f"{profile_context(request.user_profile)}\n"
         f"Active domain: {domain_names[domain]}.\n"
-        "Do not re-ask information already present in the profile. "
-        "For Punjabi, use exactly these five Markdown headings: ਸਿੱਧਾ ਜਵਾਬ, ਤੁਹਾਨੂੰ ਕੀ ਮਿਲੇਗਾ, "
-        "ਜ਼ਰੂਰੀ ਕਾਗਜ਼ਾਤ, ਅਰਜ਼ੀ ਕਿੱਥੇ ਦੇਣੀ ਹੈ, ਸਾਵਧਾਨੀ. "
-        "For English, use exactly these five headings: Direct Answer, What You May Receive, "
-        "Required Documents, Where to Apply, Caution. "
-        "Warn about WhatsApp scams, OTP/PIN theft, and Cyber Crime Helpline 1930 where relevant.\n"
-        f"Recent conversation:\n{history_text}\n"
-        f"Current user message: {request.message}"
+        "Do not re-ask information already present in the citizen profile. "
+        f"{lang_instruction} "
+        "Warn about WhatsApp scams, OTP/PIN theft, and Cyber Crime Helpline 1930 where relevant."
     )
+    user_prompt = (
+        f"Recent conversation:\n{history_text}\n\nCurrent user message: {request.message}"
+        if history_text
+        else request.message
+    )
+    return system_prompt, user_prompt
 
 
-def generate_local_reply(request: ChatRequest) -> str:
-    RUNTIME.load_local_peft()
-    prompt = format_model_prompt(request)
-    max_tokens = int(os.getenv("MAX_NEW_TOKENS", "512"))
-    inputs = RUNTIME.local_tokenizer(prompt, return_tensors="pt")
-    output = RUNTIME.local_model.generate(**inputs, max_new_tokens=max_tokens)
-    return RUNTIME.local_tokenizer.decode(output[0], skip_special_tokens=True)
+def format_model_prompt(request: ChatRequest) -> str:
+    system_prompt, user_prompt = build_prompt_parts(request)
+    return f"{system_prompt}\n{user_prompt}"
 
 
-def generate_base_reply(request: ChatRequest) -> str:
-    if RUNTIME.base_model is None:
-        RUNTIME.load_local_peft()
-    prompt = format_model_prompt(request)
-    max_tokens = int(os.getenv("MAX_NEW_TOKENS", "512"))
-    inputs = RUNTIME.base_tokenizer(prompt, return_tensors="pt")
-    output = RUNTIME.base_model.generate(**inputs, max_new_tokens=max_tokens)
-    return RUNTIME.base_tokenizer.decode(output[0], skip_special_tokens=True)
+def validate_ai_reply(reply: str, language: str) -> str:
+    cleaned = reply.strip()
+    if not cleaned:
+        raise HTTPException(
+            status_code=502,
+            detail="The AI model returned an empty response.",
+        )
+    if len(cleaned) < 40:
+        raise HTTPException(
+            status_code=502,
+            detail="The AI model returned an unusable response.",
+        )
 
-
-def generate_adaption_reply(request: ChatRequest) -> tuple[str, str]:
-    client = RUNTIME.get_adaption_client()
-    model = os.getenv("ADAPTION_MODEL") or os.getenv("ADAPTATION_MODEL")
-    if not model:
-        raise RuntimeError("ADAPTION_MODEL is not configured")
-
-    prompt = format_model_prompt(request)
-    tuned = client.responses.create(model=model, input=prompt)
-    tuned_text = getattr(tuned, "output_text", None)
-    if tuned_text is None:
-        tuned_text = str(tuned)
-    return tuned_text, generic_base_reply(request)
+    required_headings = (
+        {"ਸਿੱਧਾ ਜਵਾਬ", "ਤੁਹਾਨੂੰ ਕੀ ਮਿਲੇਗਾ", "ਜ਼ਰੂਰੀ ਕਾਗਜ਼ਾਤ", "ਅਰਜ਼ੀ ਕਿੱਥੇ ਦੇਣੀ ਹੈ", "ਸਾਵਧਾਨੀ"}
+        if language == "pa"
+        else {"Direct Answer", "What You May Receive", "Required Documents", "Where to Apply", "Caution"}
+    )
+    if not all(heading in cleaned for heading in required_headings):
+        raise HTTPException(
+            status_code=502,
+            detail="The AI model returned a response that did not match the required format.",
+        )
+    return cleaned
 
 
 @app.post("/api/chat")
 def chat(request: ChatRequest) -> Dict[str, Any]:
-    schemes = adjust_mock_schemes(request, SCHEMES)
+    schemes = select_schemes(request, SCHEMES)
+    system_prompt, user_prompt = build_prompt_parts(request)
 
-    if RUNTIME.mode == "mock":
-        tuned_reply = markdown_action_card(request, schemes)
-        base_reply = generic_base_reply(request)
-    elif RUNTIME.mode == "local_peft":
-        try:
-            tuned_reply = generate_local_reply(request)
-            base_reply = generate_base_reply(request)
-        except Exception as exc:
-            raise HTTPException(
-                status_code=503,
-                detail=f"Local PEFT model unavailable: {exc}",
-            ) from exc
+    if MODEL_CONFIG.mode == "local_peft":
+        tuned_reply, base_reply = RUNTIME.generate_local_peft_reply(system_prompt, user_prompt)
+    elif MODEL_CONFIG.mode == "huggingface_endpoint":
+        tuned_reply, base_reply = RUNTIME.generate_huggingface_reply(system_prompt, user_prompt)
     else:
-        try:
-            tuned_reply, base_reply = generate_adaption_reply(request)
-        except Exception as exc:
-            raise HTTPException(
-                status_code=503,
-                detail=f"Adaption API unavailable: {exc}",
-            ) from exc
+        tuned_reply, base_reply = RUNTIME.generate_adaption_reply(system_prompt, user_prompt)
+
+    tuned_reply = validate_ai_reply(tuned_reply, request.language)
+    if base_reply:
+        base_reply = validate_ai_reply(base_reply, request.language)
 
     return {
         "reply": tuned_reply,
@@ -584,18 +523,12 @@ async def transcribe(
     except HTTPException:
         raise
     except (ImportError, RuntimeError, OSError, ValueError) as exc:
-        fallback = (
-            "ਮੈਂ ਪੰਜਾਬ ਵਿੱਚ 20 ਸਾਲ ਦਾ ਵਿਦਿਆਰਥੀ ਹਾਂ ਅਤੇ ਮੇਰੇ ਪਰਿਵਾਰ ਦੀ ਆਮਦਨ "
-            "1.8 ਲੱਖ ਰੁਪਏ ਹੈ, ਮੈਨੂੰ ਕਿਹੜੀ ਸਕਾਲਰਸ਼ਿਪ ਮਿਲ ਸਕਦੀ ਹੈ?"
-            if language == "pa"
-            else "I am a 20 year old student in Punjab with family income 1.8 lakh rupees."
-        )
-        return {"text": fallback}
+        raise HTTPException(
+            status_code=502,
+            detail=f"Audio transcription failed: {exc}",
+        ) from exc
 
-    return {
-        "text": (
-            "ਮੈਂ ਪੰਜਾਬ ਵਿੱਚ ਸਕਾਲਰਸ਼ਿਪ ਬਾਰੇ ਜਾਣਕਾਰੀ ਲੈਣਾ ਚਾਹੁੰਦਾ ਹਾਂ।"
-            if language == "pa"
-            else "I would like information about a government scheme."
-        )
-    }
+    raise HTTPException(
+        status_code=502,
+        detail="No speech could be transcribed from the uploaded audio.",
+    )

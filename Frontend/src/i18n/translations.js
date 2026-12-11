@@ -14,7 +14,7 @@ export const translations = {
       compareShort: 'Compare',
       fontDecrease: 'Decrease text size',
       fontIncrease: 'Increase text size',
-      demoBadge: 'Demo Mode',
+      demoBadge: 'Live AI',
       clearChat: 'New Chat',
     },
     empty: {
@@ -22,7 +22,7 @@ export const translations = {
       title: 'How can I help you find government schemes today?',
       subtitle:
         'Ask in English, ਪੰਜਾਬੀ (Gurmukhi), or Punglish—by text or voice. Get instant eligibility checks, document checklists, and official portal links.',
-      starterTitle: 'Try a citizen scenario (1-click demo)',
+      starterTitle: 'Try a citizen scenario',
       starters: [
         {
           id: 'edu',
@@ -96,7 +96,7 @@ export const translations = {
       tunedTitle: 'Our Fine-Tuned Indic Model',
       tunedTag: 'LokSahayak Fine-Tuned',
       close: 'Close Comparison',
-      noQuery: 'Ask a question or click a demo scenario first to compare model outputs.',
+      noQuery: 'Ask a question or choose a citizen scenario first to compare model outputs.',
     },
     input: {
       placeholder: 'Ask about scholarships, PM-KISAN, or legal aid in English, ਪੰਜਾਬੀ, or Punglish...',
@@ -126,7 +126,7 @@ export const translations = {
       compareShort: 'ਤੁਲਨਾ',
       fontDecrease: 'ਅੱਖਰ ਛੋਟੇ ਕਰੋ',
       fontIncrease: 'ਅੱਖਰ ਵੱਡੇ ਕਰੋ',
-      demoBadge: 'ਡੈਮੋ ਮੋਡ',
+      demoBadge: 'ਲਾਈਵ ਏਆਈ',
       clearChat: 'ਨਵੀਂ ਗੱਲਬਾਤ',
     },
     empty: {
@@ -134,7 +134,7 @@ export const translations = {
       title: 'ਅੱਜ ਮੈਂ ਤੁਹਾਨੂੰ ਸਰਕਾਰੀ ਸਕੀਮਾਂ ਲੱਭਣ ਵਿੱਚ ਕਿਵੇਂ ਮਦਦ ਕਰ ਸਕਦਾ ਹਾਂ?',
       subtitle:
         'ਅੰਗਰੇਜ਼ੀ, ਪੰਜਾਬੀ (ਗੁਰਮੁਖੀ), ਜਾਂ ਪੰਗਲਿਸ਼ ਵਿੱਚ ਟੈਕਸਟ ਜਾਂ ਆਵਾਜ਼ ਰਾਹੀਂ ਪੁੱਛੋ। ਤੁਰੰਤ ਯੋਗਤਾ ਜਾਂਚ, ਦਸਤਾਵੇਜ਼ ਸੂਚੀ ਅਤੇ ਅਧਿਕਾਰਤ ਪੋਰਟਲ ਲਿੰਕ ਪ੍ਰਾਪਤ ਕਰੋ।',
-      starterTitle: 'ਨਾਗਰਿਕ ਉਦਾਹਰਨ ਅਜ਼ਮਾਓ (1-ਕਲਿੱਕ ਡੈਮੋ)',
+      starterTitle: 'ਨਾਗਰਿਕ ਉਦਾਹਰਨ ਅਜ਼ਮਾਓ',
       starters: [
         {
           id: 'edu',

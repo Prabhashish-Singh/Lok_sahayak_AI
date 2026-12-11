@@ -9,7 +9,7 @@ import ChatFeed from './components/ChatFeed';
 import InputDock from './components/InputDock';
 import ProfileDrawer, { DEFAULT_PROFILE } from './components/ProfileDrawer';
 import ModelCompareModal from './components/ModelCompareModal';
-import { sendChatQuery } from './services/api';
+import { checkBackendHealth, sendChatQuery } from './services/api';
 
 const PROFILE_STORAGE_KEY = 'loksahayak_citizen_profile';
 
@@ -49,6 +49,16 @@ function LokSahayakApp() {
     const onHashChange = () => setInChat(window.location.hash === '#messages');
     window.addEventListener('hashchange', onHashChange);
     return () => window.removeEventListener('hashchange', onHashChange);
+  }, []);
+
+  useEffect(() => {
+    let active = true;
+    checkBackendHealth().catch((error) => {
+      if (active) toast.error(error.message);
+    });
+    return () => {
+      active = false;
+    };
   }, []);
 
   useEffect(() => {
