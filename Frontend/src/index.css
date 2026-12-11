@@ -1,0 +1,106 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  html {
+    font-family: 'Manrope', 'Noto Sans Gurmukhi', system-ui, sans-serif;
+    background-color: #fcf9f4;
+    color: #26221e;
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  body {
+    background-color: #fcf9f4;
+    color: #26221e;
+  }
+
+  button {
+    cursor: pointer;
+  }
+
+  :focus-visible {
+    outline: 2px solid #a3441d;
+    outline-offset: 2px;
+  }
+
+  [lang="pa"],
+  .gurmukhi-safe {
+    font-family: 'Noto Sans Gurmukhi', 'Manrope', sans-serif;
+    line-height: 1.75;
+    letter-spacing: normal !important;
+  }
+}
+
+@layer components {
+  .page-width {
+    width: min(1184px, calc(100% - 3rem));
+    margin-inline: auto;
+  }
+
+  .hero {
+    background: linear-gradient(105deg, #fcf0df 0%, #fbeddc 52%, #f6dfc4 100%);
+  }
+
+  @media (max-width: 639px) {
+    .page-width {
+      width: calc(100% - 2rem);
+    }
+  }
+}
+
+@layer utilities {
+  .pb-safe {
+    padding-bottom: max(0.75rem, env(safe-area-inset-bottom));
+  }
+
+  .no-scrollbar::-webkit-scrollbar {
+    display: none;
+  }
+
+  .no-scrollbar {
+    -ms-overflow-style: none;
+    scrollbar-width: none;
+  }
+}
+
+/* Clean markdown styling inside chat bubbles */
+.markdown-body p {
+  margin-bottom: 0.65rem;
+  line-height: 1.7;
+}
+
+.markdown-body p:last-child {
+  margin-bottom: 0;
+}
+
+.markdown-body ul,
+.markdown-body ol {
+  margin: 0.5rem 0 0.75rem 1.25rem;
+  line-height: 1.7;
+}
+
+.markdown-body ul {
+  list-style-type: disc;
+}
+
+.markdown-body ol {
+  list-style-type: decimal;
+}
+
+.markdown-body li {
+  margin-bottom: 0.25rem;
+}
+
+.markdown-body strong {
+  font-weight: 700;
+  color: #26221e;
+}
+
+.markdown-body a {
+  color: #a3441d;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
