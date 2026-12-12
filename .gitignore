@@ -18,6 +18,13 @@ coverage
 .env.*
 !.env.example
 
+# Local and accidental environment files
+/env
+
+# Python cache
+__pycache__/
+*.py[cod]
+
 # Editor directories and files
 .vscode/*
 !.vscode/extensions.json
